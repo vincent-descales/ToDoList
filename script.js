@@ -39,7 +39,7 @@ themeToggle.addEventListener("click", () => {
 // Enregistre automatiquement le statut dès qu'une nouvelle option est choisie.
 document.querySelectorAll(".task-status-form select").forEach((statusSelector) => {
 	let submitTimer;
-
+	// Ajoute un gestionnaire d'événement pour détecter les changements de statut dans le sélecteur.
 	statusSelector.addEventListener("change", () => {
 		const taskCard = statusSelector.closest(".task-entry");
 		taskCard.classList.remove("task-complete", "task-in-progress");
@@ -55,7 +55,8 @@ document.querySelectorAll(".task-status-form select").forEach((statusSelector) =
 		submitTimer = window.setTimeout(() => statusSelector.form.requestSubmit(), 1500);
 	});
 });
-// Gère l'ouverture et la fermeture des dialogues modaux (fenêtres contextuelles) pour les tâches).
+
+// Gère l'ouverture et la fermeture des dialogues modaux (fenêtres contextuelles) pour les tâches.
 document.querySelectorAll("[data-open-dialog]").forEach((openButton) => {
 	const dialogId = openButton.dataset.openDialog;
 	const dialog = dialogId ? document.getElementById(dialogId) : null;
@@ -63,7 +64,7 @@ document.querySelectorAll("[data-open-dialog]").forEach((openButton) => {
 	if (!(dialog instanceof HTMLDialogElement)) {
 		return;
 	}
-
+	// Ajoute un gestionnaire d'événement pour ouvrir le dialogue lorsque le bouton est cliqué.
 	openButton.addEventListener("click", () => dialog.showModal());
 
 	dialog.querySelector("[data-close-dialog]")?.addEventListener("click", () => {
