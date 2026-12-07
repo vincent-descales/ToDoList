@@ -10,11 +10,12 @@ $errors = [];
 
 // Le traitement serveur reste indispensable : les attributs de validation HTML peuvent être contournés.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+	// Vérifie le jeton CSRF pour protéger contre les attaques CSRF. Si le jeton est invalide ou absent, un message d'erreur est ajouté.
 	$submittedToken = $_POST['csrf_token'] ?? null;
 	if (!todolist_verify_csrf_token($submittedToken)) {
 		$errors[] = 'Le formulaire a expiré. Veuillez réessayer.';
 	}
-
+	// Récupère l'action soumise par le formulaire et la normalise en chaîne de caractères. Si aucune action n'est soumise, la valeur par défaut est une chaîne vide.
 	$submittedAction = $_POST['action'] ?? null;
 	$action = is_string($submittedAction) ? $submittedAction : '';
 

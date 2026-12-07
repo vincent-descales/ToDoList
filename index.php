@@ -1,5 +1,6 @@
 <?php
-
+// Ce fichier gère la page d'accueil du site.
+// declare(strict_types=1); fait partie de la directive de typage strict, qui force PHP à respecter les types de données déclarés dans le code. Cela permet de détecter plus facilement les erreurs de type et d'améliorer la robustesse du code.
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';

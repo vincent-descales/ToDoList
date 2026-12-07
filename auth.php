@@ -10,6 +10,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 function todolist_csrf_token(): string
 {
 	if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+		// Génère un nouveau jeton CSRF sécurisé si aucun jeton n'existe dans la session ou si le jeton existant n'est pas une chaîne de caractères.
 		$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 	}
 
@@ -22,7 +23,8 @@ function todolist_verify_csrf_token(mixed $submittedToken): bool
 }
 
 function todolist_current_user_id(): ?int
-{
+{	
+	// Récupère l'ID de l'utilisateur actuellement connecté à partir de la session. Si l'utilisateur n'est pas connecté, retourne null.
 	$userId = $_SESSION['user_id'] ?? null;
 
 	return is_int($userId) && $userId > 0 ? $userId : null;
