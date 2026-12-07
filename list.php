@@ -235,28 +235,43 @@ if (!is_string($displayName)) {
 			<?php if ($tasks === []): ?>
 				<p class="hero-copy">Aucune tâche pour le moment. Ajoutez-en une ci-dessus.</p>
 			<?php else: ?>
+				<div class="task-sort-control">
+					<label for="task-sort">Trier les tâches par</label>
+					<select id="task-sort">
+						<option value="status">Statut</option>
+						<option value="priority">Priorité</option>
+						<option value="alphabetical">Ordre alphabétique (première lettre)</option>
+					</select>
+					<label for="task-sort-direction">Sens du tri</label>
+					<select id="task-sort-direction">
+						<option value="ascending">Croissant</option>
+						<option value="descending">Décroissant</option>
+					</select>
+				</div>
 				<div class="task-list">
 					<?php foreach ($tasks as $task): ?>
 						<?php
 						$status = $task['status'];
 						$isDone = $status === 'done';
 						$isInProgress = $status === 'in_progress';
-						$statusClass = $isDone ? ' task-complete' : ($isInProgress ? ' task-in-progress' : '');
+						$statusSelectClass = $isDone ? 'status-done' : ($isInProgress ? 'status-in-progress' : '');
+						$priorityClass = 'priority-' . $task['priority'];
+						$priorityLabel = ['low' => 'Basse', 'medium' => 'Moyenne', 'high' => 'Haute'][$task['priority']];
 						?>
-						<article class="task-entry<?= $statusClass ?>">
+						<article class="task-entry" data-priority="<?= htmlspecialchars($task['priority'], ENT_QUOTES, 'UTF-8') ?>" data-status="<?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>" data-title="<?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?>">
 							<div class="task-entry-heading">
 								<form class="task-status-form" action="list.php" method="post">
 									<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 									<input type="hidden" name="action" value="set_status">
 									<input type="hidden" name="task_id" value="<?= (int) $task['id'] ?>">
 									<label class="visually-hidden" for="task-status-<?= (int) $task['id'] ?>">Statut de la tâche</label>
-									<select id="task-status-<?= (int) $task['id'] ?>" name="status">
+									<select<?= $statusSelectClass !== '' ? ' class="' . $statusSelectClass . '"' : '' ?> id="task-status-<?= (int) $task['id'] ?>" name="status">
 										<option value="todo"<?= $status === 'todo' ? ' selected' : '' ?>>À faire</option>
 										<option value="in_progress"<?= $isInProgress ? ' selected' : '' ?>>En cours</option>
 										<option value="done"<?= $isDone ? ' selected' : '' ?>>Terminée</option>
 									</select>
 								</form>
-								<strong class="task-title"><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+								<strong class="task-title<?= $isDone ? ' task-title-complete' : '' ?>"><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?></strong>
 							</div>
 							<?php if ($task['description'] !== null && $task['description'] !== ''): ?>
 								<p class="task-details"><?= nl2br(htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8')) ?></p>
@@ -266,7 +281,7 @@ if (!is_string($displayName)) {
 									<?php $formattedDueDate = DateTimeImmutable::createFromFormat('!Y-m-d', $task['due_date']); ?>
 									<li class="task-date">Échéance : <time datetime="<?= htmlspecialchars($task['due_date'], ENT_QUOTES, 'UTF-8') ?>"><?= $formattedDueDate->format('d/m/Y') ?></time></li>
 								<?php endif; ?>
-								<li class="task-priority">Priorité : <?= ['low' => 'Basse', 'medium' => 'Moyenne', 'high' => 'Haute'][$task['priority']] ?></li>
+								<li class="task-priority">Priorité : <span class="priority-tag <?= htmlspecialchars($priorityClass, ENT_QUOTES, 'UTF-8') ?>"><?= $priorityLabel ?></span></li>
 							</ul>
 							<div class="task-actions">
 								<button class="button button-outline" type="button" data-open-dialog="edit-task-<?= (int) $task['id'] ?>">Modifier</button>

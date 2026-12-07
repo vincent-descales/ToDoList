@@ -16,13 +16,6 @@ themeLabel.textContent = shouldUseDarkMode ? "Dark mode" : "Light mode";
 // Met à jour l'état accessible du bouton pour refléter le thème actuel.
 themeToggle.setAttribute("aria-pressed", shouldUseDarkMode);
 
-// Active les transitions après l'application initiale du thème pour éviter une animation au rechargement.
-window.requestAnimationFrame(() => {
-	window.requestAnimationFrame(() => {
-		document.body.classList.add("task-transitions-ready");
-	});
-});
-
 // Ajoute un gestionnaire d'événement pour basculer le thème et mettre à jour le texte et l'état accessible du bouton.
 themeToggle.addEventListener("click", () => {
 	// Bascule le mode sombre et récupère l'état actuel après la bascule.
@@ -36,21 +29,74 @@ themeToggle.addEventListener("click", () => {
 	localStorage.setItem("todolist-theme", isDarkMode ? "dark" : "light");
 });
 
+const taskSort = document.querySelector("#task-sort");
+const taskSortDirection = document.querySelector("#task-sort-direction");
+const taskList = document.querySelector(".task-list");
+let sortTaskList = () => {};
+
+// Tri des tâches en fonction de la priorité, du titre ou du statut, dans l'ordre croissant ou décroissant.
+if (
+	taskSort instanceof HTMLSelectElement
+	&& taskSortDirection instanceof HTMLSelectElement
+	&& taskList instanceof HTMLElement
+) {
+	const taskCards = Array.from(taskList.querySelectorAll(".task-entry"));
+	const priorityOrder = { low: 0, medium: 1, high: 2 };
+	const statusOrder = { todo: 0, in_progress: 1, done: 2 };
+
+	sortTaskList = () => {
+		const sortedTasks = [...taskCards];
+		const direction = taskSortDirection.value === "descending" ? -1 : 1;
+
+		if (taskSort.value === "priority") {
+			sortedTasks.sort((first, second) =>
+				direction * (priorityOrder[first.dataset.priority] - priorityOrder[second.dataset.priority])
+			);
+		} else if (taskSort.value === "alphabetical") {
+			sortedTasks.sort((first, second) => {
+				const firstLetter = Array.from(first.dataset.title.trim())[0] ?? "";
+				const secondLetter = Array.from(second.dataset.title.trim())[0] ?? "";
+				return direction * firstLetter.localeCompare(secondLetter, "fr", { sensitivity: "base" });
+			});
+		} else if (taskSort.value === "status") {
+			sortedTasks.sort((first, second) =>
+				direction * (statusOrder[first.dataset.status] - statusOrder[second.dataset.status])
+			);
+		}
+
+		sortedTasks.forEach((taskCard) => taskList.append(taskCard));
+	};
+
+	taskSort.addEventListener("change", sortTaskList);
+	taskSortDirection.addEventListener("change", sortTaskList);
+	sortTaskList();
+}
+
 // Enregistre automatiquement le statut dès qu'une nouvelle option est choisie.
 document.querySelectorAll(".task-status-form select").forEach((statusSelector) => {
 	let submitTimer;
 	// Ajoute un gestionnaire d'événement pour détecter les changements de statut dans le sélecteur.
 	statusSelector.addEventListener("change", () => {
 		const taskCard = statusSelector.closest(".task-entry");
-		taskCard.classList.remove("task-complete", "task-in-progress");
+		taskCard.dataset.status = statusSelector.value;
+		statusSelector.classList.remove("status-done", "status-in-progress");
+		const isDone = statusSelector.value === "done";
 
-		if (statusSelector.value === "done") {
-			taskCard.classList.add("task-complete");
+		if (isDone) {
+			statusSelector.classList.add("status-done");
 		} else if (statusSelector.value === "in_progress") {
-			taskCard.classList.add("task-in-progress");
+			statusSelector.classList.add("status-in-progress");
+		}
+		taskCard.querySelector(".task-title").classList.toggle("task-title-complete", isDone);
+		if (
+			taskSort instanceof HTMLSelectElement
+			&& taskSortDirection instanceof HTMLSelectElement
+			&& taskSort.value === "status"
+		) {
+			sortTaskList();
 		}
 
-		// Laisse le navigateur jouer la transition avant d'envoyer le nouveau statut au serveur.
+		// Laisse le temps de voir le nouveau statut et son ordre avant de recharger la liste.
 		window.clearTimeout(submitTimer);
 		submitTimer = window.setTimeout(() => statusSelector.form.requestSubmit(), 1500);
 	});

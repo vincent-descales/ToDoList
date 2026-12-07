@@ -169,6 +169,21 @@ a {
 	margin-top: 18px;
 }
 
+.task-sort-control {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 18px;
+}
+
+.task-sort-control select {
+	padding: 9px 10px;
+	border: 1px solid #ccc;
+	border-radius: 5px;
+	font: inherit;
+}
+
 .task-entry {
 	display: grid;
 	gap: 14px;
@@ -178,10 +193,6 @@ a {
 	border-radius: 8px;
 }
 
-.task-transitions-ready .task-entry {
-	transition: background-color 1.5s ease;
-}
-
 .task-entry-heading {
 	display: flex;
 	align-items: center;
@@ -189,16 +200,7 @@ a {
 	gap: 12px;
 }
 
-.task-complete {
-	background: #3498db;
-}
-
-.task-in-progress {
-	background: #f39c12;
-}
-
-.task-complete .task-title {
-	color: #222;
+.task-title-complete {
 	text-decoration: line-through;
 }
 
@@ -213,6 +215,7 @@ a {
 
 .task-meta {
 	display: flex;
+	justify-content: center;
 	gap: 16px;
 	flex-wrap: wrap;
 	margin: 0;
@@ -223,6 +226,28 @@ a {
 .task-priority {
 	color: #555;
 	font-size: 13px;
+}
+
+.priority-tag {
+	display: inline-block;
+	padding: 3px 8px;
+	border-radius: 999px;
+	font-weight: 600;
+}
+
+.priority-high {
+	color: #b42318;
+	background: #fee4e2;
+}
+
+.priority-medium {
+	color: #175cd3;
+	background: #dbeafe;
+}
+
+.priority-low {
+	color: #027a48;
+	background: #dcfae6;
 }
 
 .task-actions {
@@ -238,6 +263,18 @@ a {
 	border-radius: 5px;
 	font: inherit;
 	cursor: pointer;
+}
+
+.task-status-form select.status-in-progress {
+	color: #222;
+	background: #f39c12;
+	border-color: #c77700;
+}
+
+.task-status-form select.status-done {
+	color: #222;
+	background: #3498db;
+	border-color: #287fb5;
 }
 
 .task-edit-dialog {
@@ -427,6 +464,10 @@ h1 em {
 	font-size: 13px;
 }
 
+.task .task-date {
+	margin-left: auto;
+}
+
 .task {
 	display: flex;
 	align-items: center;
@@ -437,10 +478,6 @@ h1 em {
 
 .task input {
 	accent-color: #5263d9;
-}
-
-.task-date {
-	margin-left: auto;
 }
 
 .features {
@@ -591,16 +628,29 @@ body.dark-mode .account-status {
 	color: #bbb;
 }
 
-body.dark-mode .task-entry:not(.task-complete):not(.task-in-progress) {
+body.dark-mode .task-entry {
 	background: #222;
 	border-color: #444;
 }
 
 body.dark-mode .task-create-form input,
-body.dark-mode .task-status-form select {
+body.dark-mode .task-status-form select:not(.status-done):not(.status-in-progress),
+body.dark-mode .task-sort-control select {
 	color: #eee;
 	background: #181818;
 	border-color: #555;
+}
+
+body.dark-mode .task-status-form select.status-in-progress {
+	color: #222;
+	background: #f39c12;
+	border-color: #c77700;
+}
+
+body.dark-mode .task-status-form select.status-done {
+	color: #222;
+	background: #3498db;
+	border-color: #287fb5;
 }
 
 body.dark-mode .task-edit-dialog {
@@ -662,12 +712,6 @@ body.dark-mode footer {
 
 body.dark-mode .footer-link {
 	color: #aab3ff;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.task-transitions-ready .task-entry {
-		transition: none;
-	}
 }
 
 body.dark-mode .button-outline {
