@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 				break;
 
 			case 'set_status':
-				// Le user_id empêche de modifier le statut d'une tâche appartenant à un autre compte.
+				// On met à jour ici le tableau des tâches. Le user_id empêche de modifier le statut d'une tâche appartenant à un autre compte.
 				$statement = $pdo->prepare(
 					'UPDATE tasks SET status = :status WHERE id = :id AND user_id = :user_id'
 				);

@@ -58,19 +58,22 @@ document.querySelectorAll(".task-status-form select").forEach((statusSelector) =
 
 // Gère l'ouverture et la fermeture des dialogues modaux (fenêtres contextuelles) pour les tâches.
 document.querySelectorAll("[data-open-dialog]").forEach((openButton) => {
+	// Récupère l'ID du dialogue à ouvrir à partir de l'attribut data-open-dialog du bouton.
 	const dialogId = openButton.dataset.openDialog;
+	// Récupère l'élément du dialogue correspondant à l'ID.
 	const dialog = dialogId ? document.getElementById(dialogId) : null;
-
+	// Vérifie si l'élément récupéré est bien un élément <dialog> HTML. Si ce n'est pas le cas, la fonction retourne sans rien faire.
 	if (!(dialog instanceof HTMLDialogElement)) {
 		return;
 	}
 	// Ajoute un gestionnaire d'événement pour ouvrir le dialogue lorsque le bouton est cliqué.
 	openButton.addEventListener("click", () => dialog.showModal());
 
+	// Ajoute un gestionnaire d'événement pour fermer le dialogue lorsque le bouton de fermeture est cliqué.
 	dialog.querySelector("[data-close-dialog]")?.addEventListener("click", () => {
 		dialog.close();
 	});
-
+	// Ajoute un gestionnaire d'événement pour fermer le dialogue lorsque l'utilisateur clique en dehors du contenu du dialogue.
 	dialog.addEventListener("click", (event) => {
 		if (event.target === dialog) {
 			dialog.close();
