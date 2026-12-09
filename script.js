@@ -45,7 +45,7 @@ if (
 	const statusOrder = { todo: 0, in_progress: 1, done: 2 };
 
 	sortTaskList = () => {
-		const sortedTasks = [...taskCards];
+		const sortedTasks = [...taskCards]; // Crée une copie du tableau des cartes de tâches pour éviter de modifier l'ordre original.
 		const direction = taskSortDirection.value === "descending" ? -1 : 1;
 
 		if (taskSort.value === "priority") {

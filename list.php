@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			$errors[] = 'Tâche invalide.';
 		}
 	}
-
+	// A partir de ce point, toutes les données sont validées et sécurisées pour l'insertion dans la base de données.
 	if ($errors === []) {
 		$pdo = require __DIR__ . '/db.php';
 
@@ -210,7 +210,7 @@ if (!is_string($displayName)) {
 
 	<main class="tasks-main" id="taches">
 		<h1>Mes tâches à faire</h1>
-
+		<!-- Échappe le texte affiché pour qu'une valeur ne soit pas interprétée comme du HTML. -->
 		<?php if ($errors !== []): ?>
 			<ul class="registration-feedback registration-errors" role="alert">
 				<?php foreach ($errors as $error): ?>
