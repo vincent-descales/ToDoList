@@ -36,6 +36,7 @@ $csrfToken = $isAuthenticated ? todolist_csrf_token() : null;
 			<a class="button button-outline" href="#apropos">À propos</a>
 			<?php if ($isAuthenticated): ?>
 				<a class="button button-outline" href="list.php">Mes tâches</a>
+				<a class="button button-outline" href="kanban.php">Tableau Kanban</a>
 				<span class="account-status">Connecté : <?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?></span>
 				<form action="list.php" method="post">
 					<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">

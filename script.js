@@ -29,6 +29,7 @@ themeToggle.addEventListener("click", () => {
 	localStorage.setItem("todolist-theme", isDarkMode ? "dark" : "light");
 });
 
+// Regroupe les références utilisées pour trier les cartes.
 const taskSort = document.querySelector("#task-sort");
 const taskSortDirection = document.querySelector("#task-sort-direction");
 const taskList = document.querySelector(".task-list");
@@ -74,6 +75,7 @@ if (
 	sortTaskList();
 }
 
+// Affiche les erreurs serveur sous forme d'une alerte lisible.
 const showTaskErrors = (payload) => {
 	const message = Array.isArray(payload?.errors)
 		? payload.errors.join("\n")
@@ -81,6 +83,7 @@ const showTaskErrors = (payload) => {
 	window.alert(message);
 };
 
+// Envoie un formulaire au serveur sans recharger la page et vérifie la réponse JSON.
 const submitTaskRequest = async (form) => {
 	const formData = new FormData(form);
 	formData.set("ajax", "1");
@@ -116,6 +119,7 @@ const submitTaskRequest = async (form) => {
 	return payload;
 };
 
+// Protège les données insérées dans le HTML généré côté navigateur.
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
 	"&": "&amp;",
 	"<": "&lt;",
@@ -132,6 +136,7 @@ const formatTaskDate = (dateValue) => {
 	return `${day}/${month}/${year}`;
 };
 
+// Actualise le contenu d'une carte existante après sa modification.
 const updateTaskCard = (taskCard, task) => {
 	taskCard.dataset.priority = task.priority;
 	taskCard.dataset.title = task.title;
@@ -177,6 +182,7 @@ const updateTaskCard = (taskCard, task) => {
 	priorityInput.value = task.priority;
 };
 
+// Construît une nouvelle carte complète lorsqu'une tâche est ajoutée.
 const createTaskCard = (task, csrfToken) => {
 	const priorityLabels = { low: "Basse", medium: "Moyenne", high: "Haute" };
 	const taskId = task.id;
@@ -245,6 +251,7 @@ const createTaskCard = (task, csrfToken) => {
 	return article;
 };
 
+// Met à jour le statut après un changement, puis tente l'enregistrement différé.
 const setupStatusSelector = (statusSelector) => {
 	let submitTimer;
 	statusSelector.addEventListener("change", () => {
@@ -287,6 +294,7 @@ const setupStatusSelector = (statusSelector) => {
 
 document.querySelectorAll(".task-status-form select").forEach(setupStatusSelector);
 
+// Limite une longue description à deux lignes et gère son bouton d'ouverture/fermeture.
 const setupDescriptionContainer = (descriptionContainer) => {
 	const description = descriptionContainer.querySelector(".task-details");
 	const toggleButton = descriptionContainer.querySelector(".task-description-toggle");
@@ -326,6 +334,7 @@ const setupDescriptionContainer = (descriptionContainer) => {
 // Limite les descriptions longues à deux lignes et permet de les développer ou de les replier.
 document.querySelectorAll(".task-description").forEach(setupDescriptionContainer);
 
+// Configure l'ouverture et la fermeture d'une boîte de modification.
 const setupTaskDialog = (openButton) => {
 	if (!(openButton instanceof HTMLButtonElement)) {
 		return;
@@ -353,6 +362,7 @@ const setupTaskDialog = (openButton) => {
 	});
 };
 
+// Enregistre les modifications d'une tâche sans fermer la page.
 const setupUpdateForm = (form) => {
 	if (!(form instanceof HTMLFormElement)) {
 		return;
@@ -373,6 +383,7 @@ const setupUpdateForm = (form) => {
 	});
 };
 
+// Supprime une tâche côté serveur puis retire immédiatement sa carte.
 const setupDeleteForm = (form) => {
 	if (!(form instanceof HTMLFormElement)) {
 		return;
@@ -402,6 +413,7 @@ document.querySelectorAll("[data-open-dialog]").forEach(setupTaskDialog);
 document.querySelectorAll(".task-edit-form").forEach(setupUpdateForm);
 document.querySelectorAll(".task-actions form").forEach(setupDeleteForm);
 
+// Crée une nouvelle carte directement après l'ajout réussi d'une tâche.
 const taskCreateForm = document.querySelector(".task-create-form");
 if (taskCreateForm instanceof HTMLFormElement) {
 	taskCreateForm.addEventListener("submit", async (event) => {
@@ -428,5 +440,145 @@ if (taskCreateForm instanceof HTMLFormElement) {
 		} catch (payload) {
 			showTaskErrors(payload);
 		}
+	});
+}
+
+// Déplace une tâche entre les colonnes du tableau Kanban et conserve son statut en base.
+if (document.querySelector(".kanban-board")) {
+	const csrfInput = document.querySelector("#kanban-csrf-token");
+	const csrfToken = csrfInput instanceof HTMLInputElement ? csrfInput.value : "";
+
+	const updateKanbanCounts = () => {
+		document.querySelectorAll(".kanban-column").forEach((column) => {
+			const count = column.querySelector(".kanban-count");
+			const cards = column.querySelectorAll(".kanban-card");
+			if (count) {
+				count.textContent = String(cards.length);
+			}
+		});
+	};
+
+	const saveKanbanStatus = async (taskId, status) => {
+		const formData = new FormData();
+		formData.set("ajax", "1");
+		formData.set("csrf_token", csrfToken);
+		formData.set("action", "set_status");
+		formData.set("task_id", String(taskId));
+		formData.set("status", status);
+
+		const response = await fetch(new URL("kanban.php", window.location.href), {
+			method: "POST",
+			body: formData,
+			headers: { "X-Requested-With": "XMLHttpRequest" },
+			credentials: "same-origin",
+		});
+		const payload = await response.json();
+		if (!response.ok || !payload.success) {
+			throw payload;
+		}
+	};
+
+	document.querySelectorAll(".kanban-status-select").forEach((statusSelect) => {
+		statusSelect.addEventListener("change", async () => {
+			const card = statusSelect.closest(".kanban-card");
+			const targetColumn = document.querySelector(
+				`.kanban-column[data-status="${CSS.escape(statusSelect.value)}"]`
+			);
+			const previousColumn = card.closest(".kanban-column");
+			const previousStatus = statusSelect.dataset.previousStatus ?? previousColumn.dataset.status;
+
+			if (!targetColumn) {
+				return;
+			}
+
+			targetColumn.querySelector(".kanban-cards").append(card);
+			card.querySelector(".kanban-card-title")?.classList.toggle(
+				"task-title-complete",
+				statusSelect.value === "done"
+			);
+			updateKanbanCounts();
+
+			try {
+				await saveKanbanStatus(statusSelect.dataset.taskId, statusSelect.value);
+				statusSelect.dataset.previousStatus = statusSelect.value;
+			} catch (payload) {
+				const sourceColumn = document.querySelector(
+					`.kanban-column[data-status="${CSS.escape(previousStatus)}"]`
+				);
+				sourceColumn?.querySelector(".kanban-cards").append(card);
+				statusSelect.value = previousStatus;
+				card.querySelector(".kanban-card-title")?.classList.toggle(
+					"task-title-complete",
+					previousStatus === "done"
+				);
+				updateKanbanCounts();
+				showTaskErrors(payload);
+			}
+		});
+		statusSelect.dataset.previousStatus = statusSelect.value;
+	});
+
+	let draggedCard = null;
+	document.querySelectorAll(".kanban-card").forEach((card) => {
+		card.addEventListener("dragstart", () => {
+			draggedCard = card;
+			card.classList.add("is-dragging");
+		});
+
+		card.addEventListener("dragend", () => {
+			card.classList.remove("is-dragging");
+			draggedCard = null;
+			document.querySelectorAll(".kanban-column").forEach((column) => {
+				column.classList.remove("is-drag-over");
+			});
+		});
+	});
+
+	document.querySelectorAll(".kanban-column").forEach((column) => {
+		column.addEventListener("dragover", (event) => {
+			event.preventDefault();
+			column.classList.add("is-drag-over");
+		});
+
+		column.addEventListener("dragleave", (event) => {
+			if (!column.contains(event.relatedTarget)) {
+				column.classList.remove("is-drag-over");
+			}
+		});
+
+		column.addEventListener("drop", async (event) => {
+			event.preventDefault();
+			column.classList.remove("is-drag-over");
+			if (!draggedCard) {
+				return;
+			}
+
+			const previousColumn = draggedCard.closest(".kanban-column");
+			const previousStatus = previousColumn.dataset.status;
+			const nextStatus = column.dataset.status;
+			const statusSelect = draggedCard.querySelector(".kanban-status-select");
+			column.querySelector(".kanban-cards").append(draggedCard);
+			statusSelect.value = nextStatus;
+			statusSelect.dataset.previousStatus = nextStatus;
+			draggedCard.querySelector(".kanban-card-title")?.classList.toggle(
+				"task-title-complete",
+				nextStatus === "done"
+			);
+			updateKanbanCounts();
+
+			try {
+				await saveKanbanStatus(draggedCard.dataset.taskId, nextStatus);
+			} catch (payload) {
+				previousColumn.querySelector(".kanban-cards").append(draggedCard);
+				statusSelect.value = previousStatus;
+				statusSelect.dataset.previousStatus = previousStatus;
+				draggedCard.querySelector(".kanban-card-title")?.classList.toggle(
+					"task-title-complete",
+					previousStatus === "done"
+				);
+				updateKanbanCounts();
+				showTaskErrors(payload);
+			}
+		});
 	});
 }

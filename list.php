@@ -262,6 +262,7 @@ if (!is_string($displayName)) {
 		</a>
 		<nav class="navigation" aria-label="Navigation principale">
 			<a class="button button-outline" href="index.php#apropos">À propos</a>
+			<a class="button button-outline" href="kanban.php">Tableau Kanban</a>
 			<span class="account-status">Connecté : <?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?></span>
 			<form action="list.php" method="post">
 				<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
