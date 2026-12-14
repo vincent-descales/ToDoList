@@ -40,11 +40,12 @@ if (
 	&& taskSortDirection instanceof HTMLSelectElement
 	&& taskList instanceof HTMLElement
 ) {
-	const taskCards = Array.from(taskList.querySelectorAll(".task-entry"));
+	let taskCards = Array.from(taskList.querySelectorAll(".task-entry"));
 	const priorityOrder = { low: 0, medium: 1, high: 2 };
 	const statusOrder = { todo: 0, in_progress: 1, done: 2 };
 
 	sortTaskList = () => {
+		taskCards = Array.from(taskList.querySelectorAll(".task-entry"));
 		const sortedTasks = [...taskCards]; // Crée une copie du tableau des cartes de tâches pour éviter de modifier l'ordre original.
 		const direction = taskSortDirection.value === "descending" ? -1 : 1;
 
@@ -65,6 +66,7 @@ if (
 		}
 
 		sortedTasks.forEach((taskCard) => taskList.append(taskCard));
+			taskCards = Array.from(taskList.querySelectorAll(".task-entry"));
 	};
 
 	taskSort.addEventListener("change", sortTaskList);
@@ -72,12 +74,182 @@ if (
 	sortTaskList();
 }
 
-// Enregistre automatiquement le statut dès qu'une nouvelle option est choisie.
-document.querySelectorAll(".task-status-form select").forEach((statusSelector) => {
+const showTaskErrors = (payload) => {
+	const message = Array.isArray(payload?.errors)
+		? payload.errors.join("\n")
+		: "Impossible d’enregistrer cette modification.";
+	window.alert(message);
+};
+
+const submitTaskRequest = async (form) => {
+	const formData = new FormData(form);
+	formData.set("ajax", "1");
+	const endpoint = new URL("list.php", window.location.href);
+	const response = await fetch(endpoint, {
+		method: "POST",
+		body: formData,
+		headers: { "X-Requested-With": "XMLHttpRequest" },
+		credentials: "same-origin",
+		redirect: "manual",
+	});
+	if (response.type === "opaqueredirect" || response.status === 0) {
+		throw {
+			errors: ["Votre session a peut-être expiré. Rechargez la page puis reconnectez-vous."],
+		};
+	}
+	const responseText = await response.text();
+	let payload;
+	try {
+		payload = JSON.parse(responseText);
+	} catch {
+		const responseStart = responseText.trim().replace(/\s+/g, " ").slice(0, 180);
+		throw {
+			errors: [
+				`Le serveur a répondu avec du contenu non JSON (${response.status}).`
+				+ (responseStart ? ` Début de la réponse : ${responseStart}` : ""),
+			],
+		};
+	}
+	if (!response.ok || !payload.success) {
+		throw payload;
+	}
+	return payload;
+};
+
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	'"': "&quot;",
+	"'": "&#039;",
+})[character]);
+
+const formatTaskDate = (dateValue) => {
+	if (!dateValue) {
+		return "";
+	}
+	const [year, month, day] = dateValue.split("-");
+	return `${day}/${month}/${year}`;
+};
+
+const updateTaskCard = (taskCard, task) => {
+	taskCard.dataset.priority = task.priority;
+	taskCard.dataset.title = task.title;
+
+	const title = taskCard.querySelector(".task-title");
+	title.textContent = task.title;
+	title.classList.toggle("task-title-complete", taskCard.dataset.status === "done");
+
+	const priorityLabels = { low: "Basse", medium: "Moyenne", high: "Haute" };
+	const meta = taskCard.querySelector(".task-meta");
+	meta.innerHTML = task.due_date
+		? `<li class="task-date">Échéance : <time datetime="${escapeHtml(task.due_date)}">${formatTaskDate(task.due_date)}</time></li>
+			<li class="task-priority">Priorité : <span class="priority-tag priority-${escapeHtml(task.priority)}">${priorityLabels[task.priority]}</span></li>`
+		: `<li class="task-priority">Priorité : <span class="priority-tag priority-${escapeHtml(task.priority)}">${priorityLabels[task.priority]}</span></li>`;
+
+	let descriptionContainer = taskCard.querySelector(".task-description");
+	if (!task.description) {
+		descriptionContainer?.remove();
+	} else {
+		if (!descriptionContainer) {
+			descriptionContainer = document.createElement("div");
+			descriptionContainer.className = "task-description";
+			taskCard.querySelector(".task-actions").before(descriptionContainer);
+		}
+		descriptionContainer.innerHTML = `
+			<p class="task-details task-details-collapsed">${escapeHtml(task.description).replace(/\r?\n/g, "<br>")}</p>
+			<button class="task-description-toggle" type="button" aria-expanded="false" aria-label="Afficher toute la description" hidden>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
+				<span class="visually-hidden task-description-toggle-label">Afficher toute la description</span>
+			</button>`;
+		setupDescriptionContainer(descriptionContainer);
+	}
+
+	const titleInput = taskCard.querySelector(".task-edit-form input[name='title']");
+	const descriptionInput = taskCard.querySelector(".task-edit-form textarea[name='description']");
+	const dueDateInput = taskCard.querySelector(".task-edit-form input[name='due_date']");
+	const priorityInput = taskCard.querySelector(".task-edit-form select[name='priority']");
+	titleInput.value = task.title;
+	descriptionInput.value = task.description ?? "";
+	dueDateInput.value = task.due_date ?? "";
+	priorityInput.value = task.priority;
+};
+
+const createTaskCard = (task, csrfToken) => {
+	const priorityLabels = { low: "Basse", medium: "Moyenne", high: "Haute" };
+	const taskId = task.id;
+	const article = document.createElement("article");
+	article.className = "task-entry";
+	article.dataset.priority = task.priority;
+	article.dataset.status = "todo";
+	article.dataset.title = task.title;
+	article.innerHTML = `
+		<div class="task-entry-heading">
+			<form class="task-status-form" action="list.php" method="post">
+				<input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}">
+				<input type="hidden" name="action" value="set_status">
+				<input type="hidden" name="task_id" value="${taskId}">
+				<label class="visually-hidden" for="task-status-${taskId}">Statut de la tâche</label>
+				<select id="task-status-${taskId}" name="status">
+					<option value="todo" selected>À faire</option>
+					<option value="in_progress">En cours</option>
+					<option value="done">Terminée</option>
+				</select>
+			</form>
+			<strong class="task-title">${escapeHtml(task.title)}</strong>
+		</div>
+		<ul class="task-meta">
+			${task.due_date ? `<li class="task-date">Échéance : <time datetime="${escapeHtml(task.due_date)}">${formatTaskDate(task.due_date)}</time></li>` : ""}
+			<li class="task-priority">Priorité : <span class="priority-tag priority-${escapeHtml(task.priority)}">${priorityLabels[task.priority]}</span></li>
+		</ul>
+		${task.description ? `
+			<div class="task-description">
+				<p class="task-details task-details-collapsed">${escapeHtml(task.description).replace(/\r?\n/g, "<br>")}</p>
+				<button class="task-description-toggle" type="button" aria-expanded="false" aria-label="Afficher toute la description" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+					<span class="visually-hidden task-description-toggle-label">Afficher toute la description</span>
+				</button>
+			</div>` : ""}
+		<div class="task-actions">
+			<button class="button button-outline" type="button" data-open-dialog="edit-task-${taskId}">Modifier</button>
+			<form action="list.php" method="post">
+				<input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}">
+				<input type="hidden" name="action" value="delete">
+				<input type="hidden" name="task_id" value="${taskId}">
+				<button class="button button-danger" type="submit">Supprimer</button>
+			</form>
+		</div>
+		<dialog class="task-edit-dialog" id="edit-task-${taskId}" aria-labelledby="edit-task-title-${taskId}">
+			<form class="task-edit-form" action="list.php" method="post">
+				<input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}">
+				<input type="hidden" name="action" value="update">
+				<input type="hidden" name="task_id" value="${taskId}">
+				<h2 id="edit-task-title-${taskId}">Modifier la tâche</h2>
+				<div class="task-edit-field"><label for="task-title-${taskId}">Titre</label><input id="task-title-${taskId}" name="title" type="text" maxlength="72" value="${escapeHtml(task.title)}" required></div>
+				<div class="task-edit-field"><label for="task-details-${taskId}">Description détaillée</label><textarea id="task-details-${taskId}" name="description" maxlength="10000" rows="8">${escapeHtml(task.description ?? "")}</textarea><small id="task-details-help-${taskId}">Jusqu’à 10 000 caractères.</small></div>
+				<div class="task-edit-field"><label for="task-due-date-${taskId}">Date limite</label><input id="task-due-date-${taskId}" name="due_date" type="date" value="${escapeHtml(task.due_date ?? "")}"></div>
+				<div class="task-edit-field"><label for="task-priority-${taskId}">Priorité</label><select id="task-priority-${taskId}" name="priority"><option value="low"${task.priority === "low" ? " selected" : ""}>Basse</option><option value="medium"${task.priority === "medium" ? " selected" : ""}>Moyenne</option><option value="high"${task.priority === "high" ? " selected" : ""}>Haute</option></select></div>
+				<div class="task-edit-actions"><button class="button button-outline" type="button" data-close-dialog>Annuler</button><button class="button button-primary" type="submit">Enregistrer</button></div>
+			</form>
+		</dialog>`;
+
+	setupStatusSelector(article.querySelector(".task-status-form select"));
+	article.querySelectorAll(".task-description").forEach(setupDescriptionContainer);
+	setupTaskDialog(article.querySelector("[data-open-dialog]"));
+	setupDeleteForm(article.querySelector(".task-actions form"));
+	setupUpdateForm(article.querySelector(".task-edit-form"));
+	return article;
+};
+
+const setupStatusSelector = (statusSelector) => {
 	let submitTimer;
-	// Ajoute un gestionnaire d'événement pour détecter les changements de statut dans le sélecteur.
 	statusSelector.addEventListener("change", () => {
 		const taskCard = statusSelector.closest(".task-entry");
+		const previousStatus = taskCard.dataset.status;
 		taskCard.dataset.status = statusSelector.value;
 		statusSelector.classList.remove("status-done", "status-in-progress");
 		const isDone = statusSelector.value === "done";
@@ -88,22 +260,76 @@ document.querySelectorAll(".task-status-form select").forEach((statusSelector) =
 			statusSelector.classList.add("status-in-progress");
 		}
 		taskCard.querySelector(".task-title").classList.toggle("task-title-complete", isDone);
-		if (
-			taskSort instanceof HTMLSelectElement
-			&& taskSortDirection instanceof HTMLSelectElement
-			&& taskSort.value === "status"
-		) {
-			sortTaskList();
-		}
 
-		// Laisse le temps de voir le nouveau statut et son ordre avant de recharger la liste.
 		window.clearTimeout(submitTimer);
-		submitTimer = window.setTimeout(() => statusSelector.form.requestSubmit(), 1500);
+		submitTimer = window.setTimeout(async () => {
+			try {
+				await submitTaskRequest(statusSelector.form);
+				if (
+					taskSort instanceof HTMLSelectElement
+					&& taskSortDirection instanceof HTMLSelectElement
+					&& taskSort.value === "status"
+				) {
+					sortTaskList();
+				}
+			} catch (payload) {
+				taskCard.dataset.status = previousStatus;
+				statusSelector.value = previousStatus;
+				statusSelector.classList.remove("status-done", "status-in-progress");
+				statusSelector.classList.toggle("status-done", previousStatus === "done");
+				statusSelector.classList.toggle("status-in-progress", previousStatus === "in_progress");
+				taskCard.querySelector(".task-title").classList.toggle("task-title-complete", previousStatus === "done");
+				showTaskErrors(payload);
+			}
+		}, 1500);
 	});
-});
+};
 
-// Gère l'ouverture et la fermeture des dialogues modaux (fenêtres contextuelles) pour les tâches.
-document.querySelectorAll("[data-open-dialog]").forEach((openButton) => {
+document.querySelectorAll(".task-status-form select").forEach(setupStatusSelector);
+
+const setupDescriptionContainer = (descriptionContainer) => {
+	const description = descriptionContainer.querySelector(".task-details");
+	const toggleButton = descriptionContainer.querySelector(".task-description-toggle");
+	const toggleLabel = descriptionContainer.querySelector(".task-description-toggle-label");
+
+	if (!(description instanceof HTMLElement) || !(toggleButton instanceof HTMLButtonElement)) {
+		return;
+	}
+
+	const updateDescriptionOverflow = () => {
+		const wasExpanded = toggleButton.getAttribute("aria-expanded") === "true";
+		description.classList.toggle("task-details-collapsed", !wasExpanded);
+
+		const hasOverflow = description.scrollHeight > description.clientHeight + 1;
+		toggleButton.hidden = !wasExpanded && !hasOverflow;
+
+		if (!wasExpanded && !hasOverflow) {
+			description.classList.remove("task-details-collapsed");
+		}
+	};
+
+	toggleButton.addEventListener("click", () => {
+		const isExpanded = toggleButton.getAttribute("aria-expanded") === "true";
+		const nextExpanded = !isExpanded;
+
+		toggleButton.setAttribute("aria-expanded", String(nextExpanded));
+		toggleButton.setAttribute("aria-label", nextExpanded ? "Réduire la description" : "Afficher toute la description");
+		toggleLabel.textContent = nextExpanded ? "Réduire la description" : "Afficher toute la description";
+		description.classList.toggle("task-details-collapsed", !nextExpanded);
+		toggleButton.classList.toggle("task-description-toggle-expanded", nextExpanded);
+	});
+
+	requestAnimationFrame(updateDescriptionOverflow);
+	window.addEventListener("resize", updateDescriptionOverflow);
+};
+
+// Limite les descriptions longues à deux lignes et permet de les développer ou de les replier.
+document.querySelectorAll(".task-description").forEach(setupDescriptionContainer);
+
+const setupTaskDialog = (openButton) => {
+	if (!(openButton instanceof HTMLButtonElement)) {
+		return;
+	}
 	// Récupère l'ID du dialogue à ouvrir à partir de l'attribut data-open-dialog du bouton.
 	const dialogId = openButton.dataset.openDialog;
 	// Récupère l'élément du dialogue correspondant à l'ID.
@@ -125,4 +351,82 @@ document.querySelectorAll("[data-open-dialog]").forEach((openButton) => {
 			dialog.close();
 		}
 	});
-});
+};
+
+const setupUpdateForm = (form) => {
+	if (!(form instanceof HTMLFormElement)) {
+		return;
+	}
+	form.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		try {
+			const payload = await submitTaskRequest(form);
+			const taskCard = form.closest(".task-entry");
+			updateTaskCard(taskCard, payload.task);
+			form.closest("dialog").close();
+			if (taskSort instanceof HTMLSelectElement && taskSortDirection instanceof HTMLSelectElement) {
+				sortTaskList();
+			}
+		} catch (payload) {
+			showTaskErrors(payload);
+		}
+	});
+};
+
+const setupDeleteForm = (form) => {
+	if (!(form instanceof HTMLFormElement)) {
+		return;
+	}
+	form.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		try {
+			const payload = await submitTaskRequest(form);
+			form.closest(".task-entry")?.remove();
+			if (taskSort instanceof HTMLSelectElement && taskSortDirection instanceof HTMLSelectElement) {
+				sortTaskList();
+			}
+			if (payload.task.id && !taskList.querySelector(".task-entry")) {
+				const emptyMessage = document.createElement("p");
+				emptyMessage.className = "hero-copy";
+				emptyMessage.textContent = "Aucune tâche pour le moment. Ajoutez-en une ci-dessus.";
+				taskList.before(emptyMessage);
+			}
+		} catch (payload) {
+			showTaskErrors(payload);
+		}
+	});
+};
+
+// Gère l'ouverture et la fermeture des dialogues modaux (fenêtres contextuelles) pour les tâches.
+document.querySelectorAll("[data-open-dialog]").forEach(setupTaskDialog);
+document.querySelectorAll(".task-edit-form").forEach(setupUpdateForm);
+document.querySelectorAll(".task-actions form").forEach(setupDeleteForm);
+
+const taskCreateForm = document.querySelector(".task-create-form");
+if (taskCreateForm instanceof HTMLFormElement) {
+	taskCreateForm.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		try {
+			const payload = await submitTaskRequest(taskCreateForm);
+			const csrfInput = taskCreateForm.querySelector("[name='csrf_token']");
+			const csrfToken = csrfInput instanceof HTMLInputElement ? csrfInput.value : "";
+
+			let activeTaskList = document.querySelector(".task-list");
+			if (!(activeTaskList instanceof HTMLElement)) {
+				const section = document.querySelector("#task-list-title")?.closest("section");
+				document.querySelector(".hero-copy")?.remove();
+				activeTaskList = document.createElement("div");
+				activeTaskList.className = "task-list";
+				section.append(activeTaskList);
+			}
+
+			activeTaskList.append(createTaskCard(payload.task, csrfToken));
+			taskCreateForm.reset();
+			if (taskSort instanceof HTMLSelectElement && taskSortDirection instanceof HTMLSelectElement) {
+				sortTaskList();
+			}
+		} catch (payload) {
+			showTaskErrors(payload);
+		}
+	});
+}

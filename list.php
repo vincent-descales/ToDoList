@@ -4,7 +4,21 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
 // Vérifie si l'utilisateur est authentifié et récupère son ID. Si l'utilisateur n'est pas connecté, il est redirigé vers la page de connexion.
-$userId = todolist_require_authentication();
+$isAjaxRequest = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest'
+	|| (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+$userId = todolist_current_user_id();
+if ($userId === null) {
+	if ($isAjaxRequest) {
+		http_response_code(401);
+		header('Content-Type: application/json; charset=utf-8');
+		echo json_encode([
+			'success' => false,
+			'errors' => ['Votre session a expiré. Rechargez la page puis reconnectez-vous.'],
+		], JSON_UNESCAPED_UNICODE);
+		exit;
+	}
+	$userId = todolist_require_authentication();
+}
 $csrfToken = todolist_csrf_token();
 $errors = [];
 
@@ -97,66 +111,118 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			$errors[] = 'Tâche invalide.';
 		}
 	}
+	if ($errors !== [] && $isAjaxRequest) {
+		http_response_code(422);
+		header('Content-Type: application/json; charset=utf-8');
+		echo json_encode(['success' => false, 'errors' => $errors], JSON_UNESCAPED_UNICODE);
+		exit;
+	}
 	// A partir de ce point, toutes les données sont validées et sécurisées pour l'insertion dans la base de données.
 	if ($errors === []) {
-		$pdo = require __DIR__ . '/db.php';
+		try {
+			$pdo = require __DIR__ . '/db.php';
 
-		switch ($action) {
-			case 'add':
-				$statement = $pdo->prepare(
-					'INSERT INTO tasks (user_id, title, description, due_date, priority)
-					VALUES (:user_id, :title, :description, :due_date, :priority)'
-				);
-				$statement->execute([
-					'user_id' => $userId,
-					'title' => $title,
-					'description' => $description,
-					'due_date' => $dueDate,
-					'priority' => $priority,
-				]);
-				break;
+			switch ($action) {
+				case 'add':
+					$statement = $pdo->prepare(
+						'INSERT INTO tasks (user_id, title, description, due_date, priority)
+						VALUES (:user_id, :title, :description, :due_date, :priority)'
+					);
+					$statement->execute([
+						'user_id' => $userId,
+						'title' => $title,
+						'description' => $description,
+						'due_date' => $dueDate,
+						'priority' => $priority,
+					]);
+					$taskId = (int) $pdo->lastInsertId();
+					break;
 
-			case 'set_status':
-				// On met à jour ici le tableau des tâches. Le user_id empêche de modifier le statut d'une tâche appartenant à un autre compte.
-				$statement = $pdo->prepare(
-					'UPDATE tasks SET status = :status WHERE id = :id AND user_id = :user_id'
-				);
-				$statement->execute([
-					'status' => $status,
-					'id' => $taskId,
-					'user_id' => $userId,
-				]);
-				break;
+				case 'set_status':
+					// On met à jour ici le tableau des tâches. Le user_id empêche de modifier le statut d'une tâche appartenant à un autre compte.
+					$statement = $pdo->prepare(
+						'UPDATE tasks SET status = :status WHERE id = :id AND user_id = :user_id'
+					);
+					$statement->execute([
+						'status' => $status,
+						'id' => $taskId,
+						'user_id' => $userId,
+					]);
+					break;
 
-			case 'update':
-				$statement = $pdo->prepare(
-					'UPDATE tasks
-					SET title = :title, description = :description, due_date = :due_date, priority = :priority
-					WHERE id = :id AND user_id = :user_id'
-				);
-				$statement->execute([
-					'title' => $title,
-					'description' => $description,
-					'due_date' => $dueDate,
-					'priority' => $priority,
-					'id' => $taskId,
-					'user_id' => $userId,
-				]);
-				break;
+				case 'update':
+					$statement = $pdo->prepare(
+						'UPDATE tasks
+						SET title = :title, description = :description, due_date = :due_date, priority = :priority
+						WHERE id = :id AND user_id = :user_id'
+					);
+					$statement->execute([
+						'title' => $title,
+						'description' => $description,
+						'due_date' => $dueDate,
+						'priority' => $priority,
+						'id' => $taskId,
+						'user_id' => $userId,
+					]);
+					if ($statement->rowCount() === 0) {
+						$ownershipStatement = $pdo->prepare(
+							'SELECT id FROM tasks WHERE id = :id AND user_id = :user_id'
+						);
+						$ownershipStatement->execute([
+							'id' => $taskId,
+							'user_id' => $userId,
+						]);
+						if ($ownershipStatement->fetch() === false) {
+							throw new RuntimeException('Cette tâche n’existe pas ou ne vous appartient pas.');
+						}
+					}
+					break;
 
-			case 'delete':
-				$statement = $pdo->prepare(
-					'DELETE FROM tasks WHERE id = :id AND user_id = :user_id'
-				);
-				$statement->execute([
-					'id' => $taskId,
-					'user_id' => $userId,
-				]);
-				break;
+				case 'delete':
+					$statement = $pdo->prepare(
+						'DELETE FROM tasks WHERE id = :id AND user_id = :user_id'
+					);
+					$statement->execute([
+						'id' => $taskId,
+						'user_id' => $userId,
+					]);
+					break;
+			}
+		} catch (Throwable $exception) {
+			error_log('TodoList request failed: ' . $exception->getMessage());
+			if ($isAjaxRequest) {
+				http_response_code(500);
+				header('Content-Type: application/json; charset=utf-8');
+				echo json_encode([
+					'success' => false,
+					'errors' => [$exception->getMessage()],
+				], JSON_UNESCAPED_UNICODE);
+				exit;
+			}
+			$errors[] = 'Une erreur est survenue lors de l’enregistrement.';
 		}
 
-		header('Location: list.php', true, 303);
-		exit;
+		if ($errors === []) {
+			if ($isAjaxRequest) {
+				header('Content-Type: application/json; charset=utf-8');
+				echo json_encode([
+					'success' => true,
+					'action' => $action,
+					'task' => [
+						'id' => $taskId,
+						'title' => $title,
+						'description' => $description,
+						'due_date' => $dueDate,
+						'priority' => $priority ?: 'medium',
+						'status' => $status ?: 'todo',
+					],
+				], JSON_UNESCAPED_UNICODE);
+				exit;
+			}
+
+			header('Location: list.php', true, 303);
+			exit;
+		}
 	}
 }
 
@@ -273,9 +339,6 @@ if (!is_string($displayName)) {
 								</form>
 								<strong class="task-title<?= $isDone ? ' task-title-complete' : '' ?>"><?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?></strong>
 							</div>
-							<?php if ($task['description'] !== null && $task['description'] !== ''): ?>
-								<p class="task-details"><?= nl2br(htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8')) ?></p>
-							<?php endif; ?>
 							<ul class="task-meta">
 								<?php if ($task['due_date'] !== null): ?>
 									<?php $formattedDueDate = DateTimeImmutable::createFromFormat('!Y-m-d', $task['due_date']); ?>
@@ -283,6 +346,17 @@ if (!is_string($displayName)) {
 								<?php endif; ?>
 								<li class="task-priority">Priorité : <span class="priority-tag <?= htmlspecialchars($priorityClass, ENT_QUOTES, 'UTF-8') ?>"><?= $priorityLabel ?></span></li>
 							</ul>
+							<?php if ($task['description'] !== null && $task['description'] !== ''): ?>
+								<div class="task-description">
+									<p class="task-details task-details-collapsed"><?= nl2br(htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8')) ?></p>
+									<button class="task-description-toggle" type="button" aria-expanded="false" aria-label="Afficher toute la description" hidden>
+										<svg viewBox="0 0 24 24" aria-hidden="true">
+											<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+										</svg>
+										<span class="visually-hidden task-description-toggle-label">Afficher toute la description</span>
+									</button>
+								</div>
+							<?php endif; ?>
 							<div class="task-actions">
 								<button class="button button-outline" type="button" data-open-dialog="edit-task-<?= (int) $task['id'] ?>">Modifier</button>
 								<form action="list.php" method="post">
