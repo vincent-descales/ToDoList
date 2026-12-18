@@ -33,7 +33,7 @@ $csrfToken = $isAuthenticated ? todolist_csrf_token() : null;
 			ToDoList
 		</a>
 		<nav class="navigation" aria-label="Navigation principale">
-			<a class="button button-outline" href="#apropos">À propos</a>
+			<a class="button button-outline" href="index.php#apropos">À propos</a>
 			<?php if ($isAuthenticated): ?>
 				<a class="button button-outline" href="list.php">Mes tâches</a>
 				<a class="button button-outline" href="kanban.php">Tableau Kanban</a>

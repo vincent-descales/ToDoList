@@ -448,6 +448,18 @@ if (document.querySelector(".kanban-board")) {
 	const csrfInput = document.querySelector("#kanban-csrf-token");
 	const csrfToken = csrfInput instanceof HTMLInputElement ? csrfInput.value : "";
 
+	document.querySelectorAll(".kanban-card-actions").forEach((menu) => {
+		menu.addEventListener("toggle", () => {
+			if (menu.open) {
+				document.querySelectorAll(".kanban-card-actions[open]").forEach((openMenu) => {
+					if (openMenu !== menu) {
+						openMenu.open = false;
+					}
+				});
+			}
+		});
+	});
+
 	const updateKanbanCounts = () => {
 		document.querySelectorAll(".kanban-column").forEach((column) => {
 			const count = column.querySelector(".kanban-count");

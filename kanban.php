@@ -22,7 +22,8 @@ if ($userId === null) {
 }
 
 $csrfToken = todolist_csrf_token();
-$errors = [];
+$errors = is_array($_SESSION['task_errors'] ?? null) ? $_SESSION['task_errors'] : [];
+unset($_SESSION['task_errors']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	$submittedToken = $_POST['csrf_token'] ?? null;
@@ -151,7 +152,8 @@ foreach ($tasks as $task) {
 			ToDoList
 		</a>
 		<nav class="navigation" aria-label="Navigation principale">
-			<a class="button button-outline" href="list.php">Liste des tâches</a>
+			<a class="button button-outline" href="index.php#apropos">À propos</a>
+			<a class="button button-outline" href="list.php">Mes tâches</a>
 			<a class="button button-primary" href="kanban.php" aria-current="page">Tableau Kanban</a>
 			<span class="account-status">Connecté : <?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?></span>
 			<form action="kanban.php" method="post">
@@ -169,6 +171,7 @@ foreach ($tasks as $task) {
 		<input type="hidden" id="kanban-csrf-token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 		<div class="kanban-heading">
 			<h1>Tableau Kanban</h1>
+			<button class="button button-primary" type="button" data-open-dialog="create-kanban-task">Ajouter une tâche</button>
 		</div>
 
 		<?php if ($errors !== []): ?>
@@ -178,6 +181,39 @@ foreach ($tasks as $task) {
 				<?php endforeach; ?>
 			</ul>
 		<?php endif; ?>
+
+		<dialog class="task-edit-dialog" id="create-kanban-task" aria-labelledby="create-kanban-task-title">
+			<form class="kanban-task-form" action="list.php" method="post">
+				<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+				<input type="hidden" name="action" value="add">
+				<input type="hidden" name="return_to" value="kanban.php">
+				<h2 id="create-kanban-task-title">Ajouter une tâche</h2>
+				<div class="task-edit-field">
+					<label for="new-kanban-task-title">Titre</label>
+					<input id="new-kanban-task-title" name="title" type="text" maxlength="72" required>
+				</div>
+				<div class="task-edit-field">
+					<label for="new-kanban-task-description">Description détaillée</label>
+					<textarea id="new-kanban-task-description" name="description" maxlength="10000" rows="8"></textarea>
+				</div>
+				<div class="task-edit-field">
+					<label for="new-kanban-task-due-date">Date limite</label>
+					<input id="new-kanban-task-due-date" name="due_date" type="date">
+				</div>
+				<div class="task-edit-field">
+					<label for="new-kanban-task-priority">Priorité</label>
+					<select id="new-kanban-task-priority" name="priority">
+						<option value="low">Basse</option>
+						<option value="medium" selected>Moyenne</option>
+						<option value="high">Haute</option>
+					</select>
+				</div>
+				<div class="task-edit-actions">
+					<button class="button button-outline" type="button" data-close-dialog>Annuler</button>
+					<button class="button button-primary" type="submit">Ajouter</button>
+				</div>
+			</form>
+		</dialog>
 
 		<section class="kanban-board" aria-label="Tableau des tâches par statut">
 			<?php foreach ($columns as $status => $label): ?>
@@ -194,6 +230,19 @@ foreach ($tasks as $task) {
 							$priorityLabel = $priorityLabels[$priority] ?? 'Moyenne';
 							?>
 							<article class="kanban-card" draggable="true" data-task-id="<?= (int) $task['id'] ?>">
+								<details class="kanban-card-actions">
+									<summary aria-label="Actions pour <?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?>">...</summary>
+									<div class="kanban-card-actions-menu">
+										<button class="button button-outline" type="button" data-open-dialog="edit-kanban-task-<?= (int) $task['id'] ?>">Modifier</button>
+										<form action="list.php" method="post">
+											<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+											<input type="hidden" name="action" value="delete">
+											<input type="hidden" name="task_id" value="<?= (int) $task['id'] ?>">
+											<input type="hidden" name="return_to" value="kanban.php">
+											<button class="button button-danger" type="submit">Supprimer</button>
+										</form>
+									</div>
+								</details>
 								<strong class="kanban-card-title<?= $status === 'done' ? ' task-title-complete' : '' ?>">
 									<?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?>
 								</strong>
@@ -220,6 +269,39 @@ foreach ($tasks as $task) {
 									<option value="done"<?= $status === 'done' ? ' selected' : '' ?>>Terminée</option>
 								</select>
 							</article>
+							<dialog class="task-edit-dialog" id="edit-kanban-task-<?= (int) $task['id'] ?>" aria-labelledby="edit-kanban-task-title-<?= (int) $task['id'] ?>">
+								<form class="kanban-task-form" action="list.php" method="post">
+									<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+									<input type="hidden" name="action" value="update">
+									<input type="hidden" name="task_id" value="<?= (int) $task['id'] ?>">
+									<input type="hidden" name="return_to" value="kanban.php">
+									<h2 id="edit-kanban-task-title-<?= (int) $task['id'] ?>">Modifier la tâche</h2>
+									<div class="task-edit-field">
+										<label for="kanban-task-title-<?= (int) $task['id'] ?>">Titre</label>
+										<input id="kanban-task-title-<?= (int) $task['id'] ?>" name="title" type="text" maxlength="72" value="<?= htmlspecialchars($task['title'], ENT_QUOTES, 'UTF-8') ?>" required>
+									</div>
+									<div class="task-edit-field">
+										<label for="kanban-task-description-<?= (int) $task['id'] ?>">Description détaillée</label>
+										<textarea id="kanban-task-description-<?= (int) $task['id'] ?>" name="description" maxlength="10000" rows="8"><?= htmlspecialchars($task['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+									</div>
+									<div class="task-edit-field">
+										<label for="kanban-task-due-date-<?= (int) $task['id'] ?>">Date limite</label>
+										<input id="kanban-task-due-date-<?= (int) $task['id'] ?>" name="due_date" type="date" value="<?= htmlspecialchars($task['due_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+									</div>
+									<div class="task-edit-field">
+										<label for="kanban-task-priority-<?= (int) $task['id'] ?>">Priorité</label>
+										<select id="kanban-task-priority-<?= (int) $task['id'] ?>" name="priority">
+											<option value="low"<?= $task['priority'] === 'low' ? ' selected' : '' ?>>Basse</option>
+											<option value="medium"<?= $task['priority'] === 'medium' ? ' selected' : '' ?>>Moyenne</option>
+											<option value="high"<?= $task['priority'] === 'high' ? ' selected' : '' ?>>Haute</option>
+										</select>
+									</div>
+									<div class="task-edit-actions">
+										<button class="button button-outline" type="button" data-close-dialog>Annuler</button>
+										<button class="button button-primary" type="submit">Enregistrer</button>
+									</div>
+								</form>
+							</dialog>
 						<?php endforeach; ?>
 					</div>
 				</section>

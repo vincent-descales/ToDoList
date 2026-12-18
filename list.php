@@ -21,6 +21,8 @@ if ($userId === null) {
 }
 $csrfToken = todolist_csrf_token();
 $errors = [];
+// Détermine la page vers laquelle rediriger après le traitement du formulaire. Si le champ 'return_to' est défini sur 'kanban.php', on redirige vers cette page, sinon on redirige vers 'list.php'.
+$returnTo = ($_POST['return_to'] ?? null) === 'kanban.php' ? 'kanban.php' : 'list.php';
 
 // Le traitement serveur reste indispensable : les attributs de validation HTML peuvent être contournés.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -220,10 +222,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 				exit;
 			}
 
-			header('Location: list.php', true, 303);
+			header('Location: ' . $returnTo, true, 303);
 			exit;
 		}
 	}
+}
+
+if ($errors !== [] && $returnTo === 'kanban.php' && !$isAjaxRequest) {
+	$_SESSION['task_errors'] = $errors;
+	header('Location: kanban.php', true, 303);
+	exit;
 }
 
 $pdo = require __DIR__ . '/db.php';
@@ -262,6 +270,7 @@ if (!is_string($displayName)) {
 		</a>
 		<nav class="navigation" aria-label="Navigation principale">
 			<a class="button button-outline" href="index.php#apropos">À propos</a>
+			<a class="button button-primary" href="list.php" aria-current="page">Mes tâches</a>
 			<a class="button button-outline" href="kanban.php">Tableau Kanban</a>
 			<span class="account-status">Connecté : <?= htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8') ?></span>
 			<form action="list.php" method="post">
